@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useCallback, useState } from 'react'
-import { useFieldArray, useForm, Control } from 'react-hook-form'
+import { useFieldArray, useForm } from 'react-hook-form'
 
 // CN UI
 import { Button } from '@cn/ui/button'
@@ -10,37 +10,45 @@ import type { Form, FieldType } from '@/types/react'
 
 // Components
 import { HeaderSection } from './HeaderSection'
-import { DNDQuestionList } from './dnd/QuestionList'
+import { QuestionField } from './QuestionField'
 
 const defaultFieldType: FieldType = 'text'
 
 // Form state management hook
 function useFormEditor() {
   const [lastUsedType, setLastUsedType] = useState<FieldType>(defaultFieldType)
+
+  // Selected Question index state for outline
   const [selectedQuestionIndex, setSelectedQuestionIndex] = useState<
     number | null
   >(null)
 
-  const { control, handleSubmit } = useForm<Form>({
+  const { control, handleSubmit, watch, register } = useForm<Form>({
     defaultValues: {
       header: { title: '', description: '' },
       fields: []
     }
   })
 
-  const { fields, append, move, remove } = useFieldArray({
+  const { fields, append, remove } = useFieldArray({
     control,
     name: 'fields'
   })
 
+  // const watchFieldArray = watch('fields')
+  // const controlledFields = fields.map((field, index) => ({
+  //   ...field,
+  //   ...watchFieldArray[index]
+  // }))
+
   const addQuestion = useCallback(() => {
     append({ label: '', type: lastUsedType, options: [] })
-    setSelectedQuestionIndex(fields.length)
+    // setSelectedQuestionIndex(fields.length)
   }, [append, lastUsedType, fields.length])
 
-  const handleSelect = useCallback((index: number) => {
-    setSelectedQuestionIndex(index)
-  }, [])
+  // const handleSelect = useCallback((index: number) => {
+  //   setSelectedQuestionIndex(index)
+  // }, [])
 
   return {
     lastUsedType,
@@ -50,10 +58,12 @@ function useFormEditor() {
     control,
     handleSubmit,
     fields,
-    move,
+    register,
+    // controlledFields,
+    // move,
     remove,
-    addQuestion,
-    handleSelect
+    addQuestion
+    // handleSelect
   }
 }
 
@@ -64,10 +74,12 @@ export function ReactFormEditor() {
     control,
     handleSubmit,
     fields,
-    move,
+    register,
+    // controlledFields,
+    // move,
     remove,
-    addQuestion,
-    handleSelect
+    addQuestion
+    // handleSelect
   } = useFormEditor()
 
   const onSubmit = (data: Form) => {
@@ -81,18 +93,21 @@ export function ReactFormEditor() {
   return (
     <form onSubmit={handleSubmit(onSubmit)}>
       {/* Header */}
-      <HeaderSection control={control} />
+      <HeaderSection register={register} control={control} />
       {/* Questions */}
-      <DNDQuestionList
-        control={control}
-        fields={fields}
-        move={move}
-        remove={remove}
-        selectedQuestionIndex={selectedQuestionIndex}
-        setLastUsedType={setLastUsedType}
-        handleSelect={handleSelect}
-        setSelectedQuestionIndex={handleSelect}
-      />
+      {fields.map((field, index) => (
+        // {controlledFields.map((field, index) => (
+        <QuestionField
+          key={field.id}
+          index={index}
+          control={control}
+          register={register}
+          remove={remove}
+          setLastUsedType={setLastUsedType}
+          isSelected={index === selectedQuestionIndex}
+          // onSelect={handleSelect}
+        />
+      ))}
       {/* Controls */}
       <Button type="button" onClick={addQuestion}>
         Add Question

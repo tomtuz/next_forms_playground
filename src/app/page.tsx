@@ -1,133 +1,125 @@
 import HomeContent from '@/components/ui/HomeContent'
 import { RouteInfo, getProjectPaths } from '@/utils/doc_resolver'
+import { getLogger } from '@/utils/logger'
+import { TransformData } from '@/utils/logger/types'
 import fs from 'fs/promises'
 import matter from 'gray-matter'
-import path from 'path'
-import { appConfig } from '../config/app'
-import { createCLILogger } from '../utils/logger/logger.cli'
+import c from 'picocolors'
 import { FormRoute, formRoutes } from './routes'
 
+const logger = getLogger({
+  Info: true,
+  Debug: true,
+  Verbose: false
+  // Verbose: true
+})
 
-const logger = createCLILogger()
-logger.setLevels(appConfig.loggingMode)
-
-async function getMDXContent(filePath: string) {
+async function getMDXContent(filePath: string): Promise<{ metadata: any | null; content: any | null }> {
   try {
     await fs.access(filePath, fs.constants.R_OK)
-    // const fileContent = await read(filePath, 'utf8')
     const fileContent = await fs.readFile(filePath, 'utf-8');
 
     // using 'gray-matter'
-    const { data: frontmatter, content } = matter(fileContent);
+    const fileMatter = matter(fileContent);
+    const { data: frontmatter, content } = fileMatter;
+    logger.verbose("fileMatter: ", fileMatter)
 
-    // logger.step("FrontMatter: ", frontmatter)
-    // logger.step("Content: ", content)
+    // Convert frontmatter to markdown
+    const metadata = Object.keys(frontmatter).length > 0
+      ? Object.entries(frontmatter).map(([key, value]) => `**${key}**: ${value}`).join('\n\n')
+      : null;
+
 
     return {
-      metadata: frontmatter,
+      metadata,
       content,
     };
 
   } catch (error) {
+    console.error(`Error loading MDX for route: ${filePath}`, error)
     return { metadata: null, content: null}
   }
 }
-
-async function getDocsContent(
-  routePath: string
-): Promise<{ metadata: any | null; content: any | null }> {
-  const filePath = path.join(process.cwd(), routePath)
-  logger.info(`getMDX total filePath: ${filePath}`)
-
-  try {
-    // Dynamic import of MDX file
-    // const mdxModule = await import(`../../${routePath}`)
-    // const mdxModule = await getMDXContent(routePath)
-    const { metadata, content } = await getMDXContent(routePath)
-    if (content) {
-      // logger.info('-------------------------')
-      // logger.info(`mdxModule [${routePath}]): `, content)
-      // logger.info("type mdxModule: ", typeof content)
-    }
-
-    // const mdxModule = await import(routePath)
-    logger.info(`Successfully loaded MDX for route: ${routePath}`)
-
-    // logger.info('metadata: ', metadata)
-    
-    // The default export is the React component for the MDX content
-    // const content = mdxModule.default
-
-    if (!metadata || !metadata.shortDescription) {
-      console.warn(
-        `Missing shortDescription in metadata for route: ${routePath}`
-      )
-    }
-
-    return {
-      metadata: metadata,
-      content: content
-    }
-  } catch (error) {
-    console.error(`Error loading MDX for route: ${routePath}`, error)
-    return {
-      metadata: null,
-      content: null
-    }
-  }
-}
-
 
 async function prepareRoutes(
   displayRoutes: FormRoute[],
   docRoutes: RouteInfo[]
 ): Promise<FormRoute[]> {
+  logger.step("Matching 'routes' to 'docs': ")
+  const totalCount = displayRoutes.length;
+  const outputArr: { folder: string, metadata: any }[] = [];
+
   const displayRoutesAll = await Promise.all(
     displayRoutes.map(async (displayRoute, index) => {
-      // logger.verbose('docRoutes[displayRoute.path]: ', displayRoute.path)
       const docRoute = docRoutes.find((docItem) => {
-        // console.warn("docItem.docs: ", docItem.folder)
-        // console.warn("displayRoute.path: ", displayRoute.path)
-        // console.warn("--------------------\n")
+        if (docItem.docs === '') {
+          return false
+        }
         return docItem.folder === displayRoute.path
       })
 
+      const statusInfo: TransformData = {
+          meta: {
+            formatter: c.blackBright,
+            levels: { Info: true, Debug: true, Verbose: false }
+          },
+          textParts: [
+            { m: `[${index}/${totalCount}]`, end: "\t ", c: c.blueBright },
+            { m: '(displayRoute)', c: c.underline },
+            { m: `[${displayRoute.path}]`, c: c.yellow },
+            { m: `<->`},
+            { m: `[${docRoute ? `${docRoute.docs}` : "x"}]`, c: c.yellow },
+            { m: '(docs)', c: c.underline },
+            { m: `${docRoute ? "[OK]" : '[-]'}`, c: docRoute ? c.green : null},
+        ]
+      }
+      logger.transform(statusInfo);
+
       if (!docRoute) {
-        logger.warn(
-          `${index + 1}/${displayRoutes.length}\tdocRoute missing '${displayRoute.path}', skipping...`
-        )
         return displayRoute
       }
 
-      console.warn('found: ', docRoute)
       const { metadata, content } = docRoute.docs
-        ? await getDocsContent(docRoute.docs)
+        ? await getMDXContent(docRoute.docs)
         : { metadata: null, content: null }
 
-
-      // console.warn('metadata: ', metadata)
-      // console.warn('content: ', content)
+      if (metadata) {
+        outputArr.push({ folder: docRoute.folder, metadata })
+      }
 
       if (metadata) {
-        displayRoute.shortDescription = metadata || "nothing"
+        displayRoute.shortDescription = metadata
       }
 
       if (content) {
-        displayRoute.longDescription = content || "nothing"
+        displayRoute.longDescription = content
       }
 
-      // logger.struct('displayRoute: ', displayRoute)
       return displayRoute
     })
   )
+
+  logger.step(`Show 'MDX' metadata: `)
+  for (let i = 0; i < outputArr.length; i++) {
+    const { folder, metadata } = outputArr[i];
+    const metadataEmpty = Object.keys(metadata).length === 0
+    const metadataInfo: TransformData = {
+        textParts: [
+          { m: `${i+1}. [${folder}]:`, c: c.blueBright },
+          { m: metadataEmpty ? '[None]' : `\n${JSON.stringify(metadata, null, 2)}`, c: c.white },
+      ]
+    }
+    logger.transform(metadataInfo);
+  }
 
   return displayRoutesAll
 }
 
 export default async function Home() {
+  logger.verbose('logLevels (page.tsx):', logger.getLoggerInfo())
   const routePaths = await getProjectPaths()
   const routeDisplayArr = await prepareRoutes(formRoutes, routePaths)
 
-  logger.step(`√ routeDisplayArr:`, routeDisplayArr)
+  logger.verbose('√ routeDisplayArr:\n', routeDisplayArr)
   return <HomeContent initialRoutes={routeDisplayArr} />
 }

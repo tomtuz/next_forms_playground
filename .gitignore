@@ -46,4 +46,6 @@ src/components/other
 src/app/other
 
 # Personal documentation
-docs/.self
+!docs/README.md
+docs/**/*.md
+.cdb

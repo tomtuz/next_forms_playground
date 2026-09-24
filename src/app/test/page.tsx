@@ -1,7 +1,7 @@
 import React, { Profiler } from 'react'
-import { TestFormReact } from '@/components/forms/editor/TestFormReact'
-import { TestFormRefs } from '@/components/forms/editor/TestFormRefs'
-import { TestFormDataApi } from '@/components/forms/editor/TestFormDataApi'
+import { TestFormReact } from '@/components/forms/editor/test/TestFormReact'
+import { TestFormRefs } from '@/components/forms/editor/test/TestFormRefs'
+import { TestFormDataApi } from '@/components/forms/editor/test/TestFormDataApi'
 
 export default function TestForm() {
   return (
